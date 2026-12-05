@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Eat & Watch — मुँह चले तो YouTube चले</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #111827; color: #f9fafb; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 12px; }
+    h1 { font-size: 1.15rem; margin-bottom: 10px; text-align: center; color: #fbbf24; }
+    .card { width: 100%; max-width: 640px; background: #1f2937; border-radius: 14px; padding: 12px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
+    .url-row { display: flex; gap: 8px; }
+    input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #374151; background: #111827; color: #fff; font-size: 0.95rem; }
+    button { padding: 10px 16px; border-radius: 10px; border: none; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-secondary { background: #374151; color: #f9fafb; width: 100%; margin-top: 8px; padding: 10px; font-size: 0.9rem; }
+    .btn-start { background: #16a34a; color: #fff; width: 100%; padding: 14px; font-size: 1.05rem; margin-top: 8px; }
+    .btn-stop { background: #dc2626; color: #fff; width: 100%; padding: 14px; font-size: 1.05rem; margin-top: 8px; display: none; }
+    .video-wrap { position: relative; width: 100%; padding-bottom: 56.25%; background: #000; border-radius: 12px; overflow: hidden; }
+    #ytIframe, #localVideo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+    #localVideo { display: none; background: #000; }
+    .error-msg { display: none; margin-top: 8px; padding: 10px; border-radius: 8px; background: #7f1d1d; color: #fecaca; font-size: 0.88rem; line-height: 1.4; }
+    .status-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #111827; }
+    .badge { font-weight: 700; font-size: 0.95rem; padding: 6px 10px; border-radius: 8px; }
+    .badge-wait { background: #374151; color: #e5e7eb; }
+    .badge-play { background: #15803d; color: #fff; }
+    .badge-pause { background: #b91c1c; color: #fff; }
+    .cam-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+    video#webcam { width: 110px; height: 140px; object-fit: cover; border-radius: 10px; background: #000; transform: scaleX(-1); border: 2px solid #374151; }
+    .controls { flex: 1; display: flex; flex-direction: column; gap: 10px; font-size: 0.88rem; }
+    .control-item label { display: flex; justify-content: space-between; margin-bottom: 4px; color: #d1d5db; }
+    input[type="range"] { width: 100%; accent-color: #fbbf24; }
+    .note { font-size: 0.8rem; color: #9ca3af; margin-top: 6px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <h1>🍽️ मुँह चले तो YouTube चले</h1>
+
+  <div class="card">
+    <div class="url-row">
+      <input id="ytUrl" type="text" placeholder="YouTube वीडियो का लिंक पेस्ट करें..." value="https://www.youtube.com/watch?v=XqZsoesa55w" />
+      <button class="btn-primary" id="btnLoad">लोड करें</button>
+    </div>
+    <p class="note">कोई भी YouTube लिंक डालें और "लोड करें" दबाएँ।</p>
+    <input type="file" id="localFileInput" accept="video/*" style="display:none" />
+    <button class="btn-secondary" id="btnLocalFile">📁 या फ़ोन की गैलरी से वीडियो चुनें (Offline)</button>
+    <div id="errorMsg" class="error-msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="video-wrap">
+      <iframe
+        id="ytIframe"
+        src=""
+        title="YouTube video player"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        referrerpolicy="strict-origin-when-cross-origin"
+        allowfullscreen>
+      </iframe>
+      <video id="localVideo" controls playsinline></video>
+    </div>
+
+    <div class="status-bar">
+      <span id="statusBadge" class="badge badge-wait">तैयार — शुरू करें दबाएँ</span>
+      <span id="jawMeter" style="font-size:0.85rem; color:#9ca3af;">मुँह: 0%</span>
+    </div>
+
+    <button class="btn-start" id="btnStart">▶ कैमरा और ट्रैकिंग शुरू करें</button>
+    <button class="btn-stop" id="btnStop">⏹ ट्रैकिंग बंद करें</button>
+
+    <div class="cam-row">
+      <video id="webcam" autoplay playsinline muted></video>
+      <div class="controls">
+        <div class="control-item">
+          <label><span>रुकने का समय (Pause Delay)</span><span id="delayVal">2.0 सेकंड</span></label>
+          <input type="range" id="delaySlider" min="0.5" max="5.0" step="0.5" value="2.0" />
+        </div>
+        <div class="control-item">
+          <label><span>संवेदनशीलता (Sensitivity)</span><span id="sensVal">मध्यम</span></label>
+          <input type="range" id="sensSlider" min="1" max="3" step="1" value="2" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    let player = null;
+    let isPlayerReady = false;
+    let mode = "youtube";
+
+    let faceLandmarker = null;
+    let isRunning = false;
+    let stream = null;
+    let lastVideoTime = -1;
+
+    let lastJawScore = 0;
+    let lastMoveTime = 0;
+    let isVideoPausedByApp = false;
+
+    const ytIframe = document.getElementById("ytIframe");
+    const localVideo = document.getElementById("localVideo");
+    const localFileInput = document.getElementById("localFileInput");
+    const btnLocalFile = document.getElementById("btnLocalFile");
+    const webcam = document.getElementById("webcam");
+    const statusBadge = document.getElementById("statusBadge");
+    const jawMeter = document.getElementById("jawMeter");
+    const errorMsg = document.getElementById("errorMsg");
+    const btnStart = document.getElementById("btnStart");
+    const btnStop = document.getElementById("btnStop");
+    const btnLoad = document.getElementById("btnLoad");
+    const ytUrlInput = document.getElementById("ytUrl");
+    const delaySlider = document.getElementById("delaySlider");
+    const delayVal = document.getElementById("delayVal");
+    const sensSlider = document.getElementById("sensSlider");
+    const sensVal = document.getElementById("sensVal");
+
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorMsg.style.display = "block";
+    }
+
+    function hideError() {
+      errorMsg.style.display = "none";
+    }
+
+    const isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
+    if (!isHttp) {
+      showError("⚠️ आपने फ़ाइल को सीधे फ़ोन/कंप्यूटर (file://) से खोला है, इसलिए YouTube Error 153 दिखाता है। YouTube चलाने के लिए इसे HTTPS लिंक से खोलें — या नीचे 'फ़ोन की गैलरी से वीडियो चुनें' बटन इस्तेमाल करें।");
+    }
+
+    function extractVideoId(url) {
+      if (!url) return null;
+      const trimmed = url.trim();
+      const reg = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
+      const match = trimmed.match(reg);
+      if (match) return match[1];
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+      return null;
+    }
+
+    function buildEmbedUrl(videoId) {
+      let url = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&playsinline=1&rel=0&modestbranding=1`;
+      if (isHttp && window.location.origin && window.location.origin !== "null") {
+        url += `&origin=${encodeURIComponent(window.location.origin)}`;
+      }
+      return url;
+    }
+
+    function initYouTubePlayer() {
+      const initialId = extractVideoId(ytUrlInput.value) || "XqZsoesa55w";
+      ytIframe.src = buildEmbedUrl(initialId);
+
+      player = new YT.Player("ytIframe", {
+        events: {
+          onReady: () => {
+            isPlayerReady = true;
+            if (isHttp) hideError();
+          },
+          onError: (e) => {
+            if (e.data === 101 || e.data === 150) {
+              showError("इस वीडियो के मालिक ने इसे YouTube के बाहर चलाना ब्लॉक किया हुआ है। कृपया कोई दूसरा YouTube वीडियो लिंक डालें।");
+            } else if (e.data === 153) {
+              showError("YouTube Error 153: कृपया इस ऐप को HTTPS लिंक से खोलें।");
+            } else {
+              showError("वीडियो लोड नहीं हो सका (Error: " + e.data + ")। कृपया दूसरा YouTube लिंक डालें।");
+            }
+          }
+        }
+      });
+    }
+
+    window.onYouTubeIframeAPIReady = () => {
+      initYouTubePlayer();
+    };
+
+    if (window.YT && window.YT.Player) {
+      initYouTubePlayer();
+    } else {
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+
+    function playActiveVideo() {
+      if (mode === "local") {
+        localVideo.play().catch(() => {});
+      } else if (player && isPlayerReady && player.playVideo) {
+        player.playVideo();
+      }
+    }
+
+    function pauseActiveVideo() {
+      if (mode === "local") {
+        localVideo.pause();
+      } else if (player && isPlayerReady && player.pauseVideo) {
+        player.pauseVideo();
+      }
+    }
+
+    btnLoad.addEventListener("click", () => {
+      hideError();
+      const vid = extractVideoId(ytUrlInput.value);
+      if (!vid) {
+        showError("कृपया सही YouTube वीडियो लिंक पेस्ट करें।");
+        return;
+      }
+      mode = "youtube";
+      localVideo.pause();
+      localVideo.style.display = "none";
+      ytIframe.style.display = "block";
+
+      if (player && isPlayerReady && player.loadVideoById) {
+        player.loadVideoById(vid);
+      } else {
+        ytIframe.src = buildEmbedUrl(vid);
+      }
+    });
+
+    btnLocalFile.addEventListener("click", () => localFileInput.click());
+
+    localFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      hideError();
+      mode = "local";
+      if (player && isPlayerReady && player.pauseVideo) player.pauseVideo();
+      ytIframe.style.display = "none";
+      localVideo.style.display = "block";
+      localVideo.src = URL.createObjectURL(file);
+      localVideo.play().catch(() => {});
+    });
+
+    delaySlider.addEventListener("input", () => {
+      delayVal.textContent = `${parseFloat(delaySlider.value).toFixed(1)} सेकंड`;
+    });
+
+    sensSlider.addEventListener("input", () => {
+      const map = { "1": "कम", "2": "मध्यम", "3": "ज़्यादा" };
+      sensVal.textContent = map[sensSlider.value];
+    });
+
+    function getThresholds() {
+      const s = sensSlider.value;
+      if (s === "3") return { delta: 0.010, open: 0.05 };
+      if (s === "1") return { delta: 0.028, open: 0.12 };
+      return { delta: 0.018, open: 0.08 };
+    }
+
+    async function initFaceLandmarker() {
+      if (faceLandmarker) return;
+      statusBadge.textContent = "AI मॉडल लोड हो रहा है...";
+      statusBadge.className = "badge badge-wait";
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          delegate: "GPU"
+        },
+        outputFaceBlendshapes: true,
+        runningMode: "VIDEO",
+        numFaces: 1
+      });
+    }
+
+    btnStart.addEventListener("click", async () => {
+      try {
+        btnStart.disabled = true;
+        await initFaceLandmarker();
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
+          audio: false
+        });
+        webcam.srcObject = stream;
+        await webcam.play();
+
+        isRunning = true;
+        lastMoveTime = performance.now();
+        isVideoPausedByApp = false;
+
+        playActiveVideo();
+
+        btnStart.style.display = "none";
+        btnStop.style.display = "block";
+        btnStart.disabled = false;
+        detectLoop();
+      } catch (err) {
+        btnStart.disabled = false;
+        alert("कैमरा चालू नहीं हो सका। कृपया HTTPS लिंक पर खोलें और कैमरा की अनुमति दें।\nError: " + err.message);
+      }
+    });
+
+    btnStop.addEventListener("click", () => {
+      isRunning = false;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      pauseActiveVideo();
+      btnStop.style.display = "none";
+      btnStart.style.display = "block";
+      statusBadge.textContent = "बंद किया गया";
+      statusBadge.className = "badge badge-wait";
+    });
+
+    function detectLoop() {
+      if (!isRunning) return;
+
+      const now = performance.now();
+      if (webcam.readyState >= 2 && webcam.currentTime !== lastVideoTime) {
+        lastVideoTime = webcam.currentTime;
+        const result = faceLandmarker.detectForVideo(webcam, now);
+
+        let isMoving = false;
+        let jawOpen = 0;
+
+        if (result.faceBlendshapes && result.faceBlendshapes.length > 0) {
+          const cats = result.faceBlendshapes[0].categories;
+          const jawObj = cats.find(c => c.categoryName === "jawOpen");
+          jawOpen = jawObj ? jawObj.score : 0;
+
+          const { delta, open } = getThresholds();
+          const diff = Math.abs(jawOpen - lastJawScore);
+          lastJawScore = jawOpen;
+
+          if (diff > delta || jawOpen > open) {
+            isMoving = true;
+            lastMoveTime = now;
+          }
+        }
+
+        jawMeter.textContent = `मुँह: ${Math.round(jawOpen * 100)}%`;
+        const pauseDelayMs = parseFloat(delaySlider.value) * 1000;
+
+        if (isMoving) {
+          if (isVideoPausedByApp) {
+            playActiveVideo();
+            isVideoPausedByApp = false;
+          }
+          statusBadge.textContent = "▶ मुँह चल रहा है — वीडियो चालू";
+          statusBadge.className = "badge badge-play";
+        } else if (now - lastMoveTime > pauseDelayMs) {
+          if (!isVideoPausedByApp) {
+            pauseActiveVideo();
+            isVideoPausedByApp = true;
+          }
+          statusBadge.textContent = "⏸ मुँह रुका हुआ है — वीडियो रुका";
+          statusBadge.className = "badge badge-pause";
+        }
+      }
+
+      requestAnimationFrame(detectLoop);
+    }
+  </script>
+</body>
+</html>
